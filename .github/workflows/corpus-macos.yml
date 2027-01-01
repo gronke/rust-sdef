@@ -54,31 +54,13 @@ jobs:
           brew install libxml2 pkg-config
           echo "PKG_CONFIG_PATH=$(brew --prefix libxml2)/lib/pkgconfig" >> "$GITHUB_ENV"
 
-      - name: Install Rust toolchain
-        uses: ./.github/actions/install-rust-toolchain
+      - uses: gronke/ci/.github/actions/rust/install-toolchain@v3
 
-      # Shared with ci.yml so an ubuntu fetch warms this macOS run and
-      # vice-versa. Registry contents are platform-independent (crates.io
-      # metadata + .crate downloads + git checkouts of git-deps).
-      - name: Restore cargo registry & git
-        uses: actions/cache/restore@v6
+      - uses: gronke/ci/.github/actions/rust/rust-cache@v3
         with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-          key: cargo-deps-${{ hashFiles('**/Cargo.lock') }}
-          restore-keys: cargo-deps-
-
-      # target/ is genuinely platform-specific (compiled artifacts by
-      # target triple) so this key stays scoped by runner.os.
-      - name: Restore target/
-        uses: actions/cache/restore@v6
-        with:
-          path: target
-          key: cargo-target-${{ runner.os }}-corpus-${{ hashFiles('**/Cargo.lock') }}-${{ github.sha }}
-          restore-keys: |
-            cargo-target-${{ runner.os }}-corpus-${{ hashFiles('**/Cargo.lock') }}-
-            cargo-target-${{ runner.os }}-corpus-
+          prefix: corpus
+          cache-target: "true"
+          save: "true"
 
       - name: Confirm xmllint is on PATH
         run: xmllint --version
@@ -107,16 +89,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
-      - name: Save cargo registry & git
-        uses: actions/cache/save@v6
+      - uses: gronke/ci/.github/actions/rust/rust-cache-save@v3
+        if: always()
         with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-          key: cargo-deps-${{ hashFiles('**/Cargo.lock') }}
-
-      - name: Save target/
-        uses: actions/cache/save@v6
-        with:
-          path: target
-          key: cargo-target-${{ runner.os }}-corpus-${{ hashFiles('**/Cargo.lock') }}-${{ github.sha }}
+          save: "true"

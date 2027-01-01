@@ -8,6 +8,12 @@ Versions 0.1.0 and 0.2.0 lived only as local milestones in the git
 history. They were never released to crates.io; consumers should treat
 0.3.0 as the first available version.
 
+## [Unreleased]
+
+### Changed
+
+- **Breaking**: bump `quick-xml` from `0.40` to `0.41` (addresses `RUSTSEC-2026-0194` and `RUSTSEC-2026-0195`; breaking because `Error::Xml` and `Error::Ser` expose `quick_xml` error types).
+
 ## [0.3.0] — 2026-05-18
 
 First crates.io release.
@@ -117,6 +123,7 @@ full DTD coverage.
 - README with the full feature surface, strict-mode doctest, and
   per-OS-release schema-change table sourced from `sdef(5)`.
 
+[Unreleased]: https://github.com/gronke/rust-sdef/compare/v0.3.0...HEAD
 [0.3.0]: https://github.com/gronke/rust-sdef/releases/tag/v0.3.0
 [0.2.0]: https://github.com/gronke/rust-sdef/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/gronke/rust-sdef/tree/main

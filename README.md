@@ -28,7 +28,7 @@ Validated end-to-end against real-world sdefs from `/Applications/` and
 
 ```toml
 [dependencies]
-sdef = "0.3"
+sdef = "0.4"
 ```
 
 Full API documentation: <https://docs.rs/sdef>.

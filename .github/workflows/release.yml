@@ -1,0 +1,137 @@
+name: Release
+
+on:
+  push:
+    branches: ["release/v**"]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    name: Release readiness gate
+    runs-on: ubuntu-latest
+    if: ${{ github.ref_type != 'tag' || contains(github.ref_name, '.') }}
+    outputs:
+      version: ${{ steps.expect.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Derive expected version from ref
+        id: expect
+        run: |
+          set -euo pipefail
+          case "${GITHUB_REF_TYPE}:${GITHUB_REF_NAME}" in
+            branch:release/v*) version="${GITHUB_REF_NAME#release/v}" ;;
+            tag:v*)            version="${GITHUB_REF_NAME#v}" ;;
+            *)                 version="" ;;
+          esac
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+
+      - uses: gronke/ci/.github/actions/rust/install-toolchain@v3
+
+      - uses: gronke/ci/.github/actions/rust/rust-cache@v3
+        with:
+          prefix: release
+          save: "false"
+
+      - uses: gronke/ci/.github/actions/check-release-readiness@v3
+        with:
+          expected-version: ${{ steps.expect.outputs.version }}
+
+      - name: Require verified signed tag
+        if: github.ref_type == 'tag'
+        uses: gronke/ci/.github/actions/require-signed-tag@v3
+
+      - name: Verify tag seals newest candidate marker
+        if: github.ref_type == 'tag'
+        uses: gronke/ci/.github/actions/publish-draft-release@v3
+        with:
+          version: ${{ steps.expect.outputs.version }}
+          seal-only: "true"
+
+  draft:
+    name: Build candidate draft release
+    needs: gate
+    if: github.ref_type == 'branch' && startsWith(github.ref_name, 'release/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.gate.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: gronke/ci/.github/actions/rust/install-toolchain@v3
+
+      - uses: gronke/ci/.github/actions/rust/rust-cache@v3
+        with:
+          prefix: release
+          save: "false"
+
+      - name: Package crate for inspection
+        run: |
+          set -euo pipefail
+          cargo package --locked --no-verify
+          {
+            echo "### Packaged files (\`sdef-${VERSION}.crate\`)"
+            echo '```'
+            cargo package --list --locked
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload packaged crate artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: sdef-${{ env.VERSION }}-crate
+          path: target/package/sdef-${{ env.VERSION }}.crate
+          if-no-files-found: error
+          retention-days: 30
+
+      - uses: gronke/ci/.github/actions/draft-release@v3
+        id: draft
+        with:
+          version: ${{ env.VERSION }}
+
+      - uses: gronke/ci/.github/actions/release-guidance@v3
+        with:
+          version: ${{ env.VERSION }}
+          marker-tag: ${{ steps.draft.outputs.marker }}
+          commit: ${{ github.sha }}
+          draft-url: ${{ steps.draft.outputs.url }}
+
+  publish:
+    name: Publish release and crate
+    needs: gate
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: gronke/ci/.github/actions/rust/install-toolchain@v3
+
+      - uses: gronke/ci/.github/actions/rust/rust-cache@v3
+        with:
+          prefix: release
+          save: "false"
+
+      - uses: gronke/ci/.github/actions/require-signed-tag@v3
+
+      - uses: gronke/ci/.github/actions/publish-draft-release@v3
+        with:
+          version: ${{ needs.gate.outputs.version }}
+
+      - name: Authenticate with crates.io (Trusted Publishing)
+        id: auth
+        uses: rust-lang/crates-io-auth-action@v1
+
+      - uses: gronke/ci/.github/actions/rust/cargo-publish@v3
+        with:
+          publish: "true"
+          registry-token: ${{ steps.auth.outputs.token }}
+          locked: "true"
